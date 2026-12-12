@@ -1,6 +1,6 @@
 # tlsf
 Two-Level Segregated Fit memory allocator implementation.
-Written by Matthew Conte (matt@baisoku.org).
+Written by Matt Conte (https://github.com/mattconte/tlsf).
 Released under the BSD license.
 
 Features

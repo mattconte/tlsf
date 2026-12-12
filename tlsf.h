@@ -3,8 +3,8 @@
 
 /*
 ** Two Level Segregated Fit memory allocator, version 3.1.
-** Written by Matthew Conte
-**	http://tlsf.baisoku.org
+** Written by Matt Conte
+**	https://github.com/mattconte/tlsf
 **
 ** Based on the original documentation by Miguel Masmano:
 **	http://www.gii.upv.es/tlsf/main/docs
@@ -12,7 +12,7 @@
 ** This implementation was written to the specification
 ** of the document, therefore no GPL restrictions apply.
 ** 
-** Copyright (c) 2006-2016, Matthew Conte
+** Copyright (c) 2006-2016, Matt Conte
 ** All rights reserved.
 ** 
 ** Redistribution and use in source and binary forms, with or without
@@ -29,7 +29,7 @@
 ** THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
 ** ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
 ** WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-** DISCLAIMED. IN NO EVENT SHALL MATTHEW CONTE BE LIABLE FOR ANY
+** DISCLAIMED. IN NO EVENT SHALL MATT CONTE BE LIABLE FOR ANY
 ** DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
 ** (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
 ** LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
@@ -49,10 +49,13 @@ extern "C" {
 typedef void* tlsf_t;
 typedef void* pool_t;
 
-/* Create/destroy a memory pool. */
+/* Create a TLSF structure, optionally with a pool using given bytes. */
+/* mem must be at least tlsf_size() bytes. */
 tlsf_t tlsf_create(void* mem);
 tlsf_t tlsf_create_with_pool(void* mem, size_t bytes);
 void tlsf_destroy(tlsf_t tlsf);
+
+/* Get first pool from TLSF structure. */
 pool_t tlsf_get_pool(tlsf_t tlsf);
 
 /* Add/remove memory pools. */
@@ -76,7 +79,21 @@ size_t tlsf_block_size_max(void);
 size_t tlsf_pool_overhead(void);
 size_t tlsf_alloc_overhead(void);
 
-/* Debugging. */
+/*
+** Define TLSF_USED_SIZE_SUPPORT as 1, for tlsf.c and its callers alike, to
+** count the bytes allocated: tlsf_used_size, and tlsf_destroy reports
+** what's still allocated. Off by default: it costs every malloc and free.
+*/
+#ifndef TLSF_USED_SIZE_SUPPORT
+#define TLSF_USED_SIZE_SUPPORT 0
+#endif
+
+#if TLSF_USED_SIZE_SUPPORT
+/* Return current used size. */
+size_t tlsf_used_size(tlsf_t tlsf);
+#endif
+
+/* Walk a pool using a given callback, for debugging. */
 typedef void (*tlsf_walker)(void* ptr, size_t size, int used, void* user);
 void tlsf_walk_pool(pool_t pool, tlsf_walker walker, void* user);
 /* Returns nonzero if any internal consistency check fails. */
