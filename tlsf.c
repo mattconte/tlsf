@@ -72,6 +72,15 @@ tlsf_decl int tlsf_fls(unsigned int word)
 	return bit - 1;
 }
 
+#if defined (TLSF_64BIT)
+/* 64-bit tlsf_fls in one count, not two 32-bit halves. */
+#define TLSF_FLS_SIZET
+tlsf_decl int tlsf_fls_sizet(size_t size)
+{
+	return size ? 63 - __builtin_clzll(size) : tlsf_fls(0);
+}
+#endif
+
 #elif defined (_MSC_VER) && (_MSC_VER >= 1400) && (defined (_M_IX86) || defined (_M_X64))
 /* Microsoft Visual C++ support on x86/X64 architectures. */
 
@@ -175,7 +184,9 @@ tlsf_decl int tlsf_fls(unsigned int word)
 #endif
 
 /* Possibly 64-bit version of tlsf_fls. */
-#if defined (TLSF_64BIT)
+#if defined (TLSF_FLS_SIZET)
+/* (defined above, for the compiler) */
+#elif defined (TLSF_64BIT)
 tlsf_decl int tlsf_fls_sizet(size_t size)
 {
 	int high = (int)(size >> 32);
@@ -517,32 +528,28 @@ static size_t adjust_request_size(size_t size, size_t align)
 
 static void mapping_insert(size_t size, int* fli, int* sli)
 {
-	int fl, sl;
-	if (size < SMALL_BLOCK_SIZE)
-	{
-		/* Store small blocks in first list. */
-		fl = 0;
-		sl = tlsf_cast(int, size) / (SMALL_BLOCK_SIZE / SL_INDEX_COUNT);
-	}
-	else
-	{
-		fl = tlsf_fls_sizet(size);
-		sl = tlsf_cast(int, size >> (fl - SL_INDEX_COUNT_LOG2)) ^ (1 << SL_INDEX_COUNT_LOG2);
-		fl -= (FL_INDEX_SHIFT - 1);
-	}
-	*fli = fl;
-	*sli = sl;
+	/*
+	** Small blocks (under SMALL_BLOCK_SIZE) are stored in the first list,
+	** in linear classes as wide as those of the second list. Worked out
+	** without a branch on the size: allocation sizes either side of
+	** SMALL_BLOCK_SIZE make one mispredict often. fls of the size with
+	** SMALL_BLOCK_SIZE's bit set gives the second list's shift for small
+	** sizes and the size's own for the rest.
+	*/
+	const int fl = tlsf_fls_sizet(size | SMALL_BLOCK_SIZE);
+	*fli = fl - (FL_INDEX_SHIFT - 1) - (size < SMALL_BLOCK_SIZE);
+	*sli = tlsf_cast(int, size >> (fl - SL_INDEX_COUNT_LOG2)) & (SL_INDEX_COUNT - 1);
 }
 
 /* This version rounds up to the next block size (for allocations) */
 static void mapping_search(size_t size, int* fli, int* sli)
 {
-	if (size >= SMALL_BLOCK_SIZE)
-	{
-		const size_t round = (1 << (tlsf_fls_sizet(size) - SL_INDEX_COUNT_LOG2)) - 1;
-		size += round;
-	}
-	mapping_insert(size, fli, sli);
+	/*
+	** Small sizes are multiples of ALIGN_SIZE, the width of their classes,
+	** so rounding them up as well leaves them in the same class; no branch.
+	*/
+	const size_t round = (tlsf_cast(size_t, 1) << (tlsf_fls_sizet(size | SMALL_BLOCK_SIZE) - SL_INDEX_COUNT_LOG2)) - 1;
+	mapping_insert(size + round, fli, sli);
 }
 
 static block_header_t* search_suitable_block(control_t* control, int* fli, int* sli)
@@ -717,9 +724,21 @@ static void block_trim_free(control_t* control, block_header_t* block, size_t si
 	tlsf_assert(block_is_free(block) && "block must be free");
 	if (block_can_split(block, size))
 	{
-		block_header_t* remaining_block = block_split(block, size);
-		block_link_next(block);
-		block_set_prev_free(remaining_block);
+		/*
+		** Split as block_split does, but write the remainder's header once
+		** rather than in several dependent read-modify-writes. Its only
+		** caller marks this block used next, so the remainder is written
+		** as following a used block (prev-free clear, no back link). The
+		** block after it already has its prev-free bit set, as this block
+		** is free; only its back link moves.
+		*/
+		block_header_t* remaining_block =
+			offset_to_block(block_to_ptr(block), size - block_header_overhead);
+		remaining_block->size = (block_size(block) - (size + block_header_overhead))
+			| block_header_free_bit;
+		tlsf_assert(block_is_prev_free(block_next(remaining_block)) && "block after a free block must know it");
+		block_link_next(remaining_block);
+		block_set_size(block, size);
 		block_insert(control, remaining_block);
 	}
 }
