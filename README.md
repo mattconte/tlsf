@@ -27,6 +27,13 @@ It also leverages the TLSF 2.0 improvement to shrink the per-block overhead from
 
 History
 -------
+2026/12/18 - v3.2
+  * Faster malloc and free: size classes worked out without a branch, a split block's header written once, 64-bit fls in one instruction with GCC/clang
+  * tlsf_malloc(SIZE_MAX) and other sizes near the maximum return NULL, rather than a small block or a block off the end of the free lists
+  * tlsf_create_with_pool returns NULL when its memory is smaller than tlsf_size() or the pool can't be added
+  * Optional tlsf_used_size: define TLSF_USED_SIZE_SUPPORT as 1
+  * Fixes for -Wstrict-prototypes warnings and block_size_max handling
+
 2016/04/10 - v3.1
   * Code moved to github
   * tlsfbits.h rolled into tlsf.c

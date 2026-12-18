@@ -2,7 +2,7 @@
 #define INCLUDED_tlsf
 
 /*
-** Two Level Segregated Fit memory allocator, version 3.1.
+** Two Level Segregated Fit memory allocator, version 3.2.
 ** Written by Matt Conte
 **	https://github.com/mattconte/tlsf
 **
